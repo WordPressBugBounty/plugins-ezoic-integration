@@ -24,10 +24,24 @@ if (class_exists('WP_Widget')) {
 		{
 			if (isset($instance['position'])) {
 				// JavaScript integration: use AdTester rules
+				if (Ezoic_AdTester_Sidebar_Inserter::is_suppressed()) {
+					return;
+				}
+
 				$sidebar_id = isset($args['id']) ? $args['id'] : 'sidebar';
 				$widget_position = $instance['position'];
 
 				$placeholder = $this->get_sidebar_placeholder($sidebar_id, $instance);
+
+				if ($placeholder !== null && !empty($instance['after_last']) && !Ezoic_AdTester_Sidebar_Inserter::renders_after_last_widget($placeholder->position_type)) {
+					Ezoic_Integration_Logger::console_debug(
+						"AdPos widget skipped at sidebar position {$widget_position} - position type {$placeholder->position_type} not allowed at end",
+						'AdPos Widget',
+						'info',
+						$placeholder->position_id
+					);
+					return;
+				}
 
 				if ($placeholder !== null) {
 					// Check if this position ID has already been inserted by another AdPos widget

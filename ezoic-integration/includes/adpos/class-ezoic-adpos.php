@@ -30,15 +30,15 @@ class Ezoic_AdPos extends Ezoic_Feature
 		// Register sidebar-specific hooks only if sidebar ID is configured
 		$this->sidebar_id = $config->sidebar_id;
 		if (!empty($this->sidebar_id)) {
-			$this->register_sidebar_hooks($loader);
+			$this->register_sidebar_hooks($loader, $config);
 		}
 	}
 
-	private function register_sidebar_hooks($loader)
+	private function register_sidebar_hooks($loader, $config)
 	{
 		$loader->add_action('widgets_init', $this, 'register_adpos_widget');
 
-		if (Ezoic_Integration::should_use_js_placeholders()) {
+		if (self::uses_position_layout($config)) {
 			$loader->add_filter('widgets_init', $this, 'set_js_sidebar_placeholders', 20);
 		} else {
 			$loader->add_filter('widgets_init', $this, 'set_server_side_markers', 20);
@@ -50,6 +50,19 @@ class Ezoic_AdPos extends Ezoic_Feature
 		if (class_exists('Ezoic_Namespace\Ezoic_AdPos_Widget')) {
 			register_widget('Ezoic_Namespace\Ezoic_AdPos_Widget');
 		}
+	}
+
+	/**
+	 * Whether the AdTester sidebar inserter places this sidebar's ads, so the stored layout
+	 * must be the position layout it renders rather than placement service location markers.
+	 */
+	public static function uses_position_layout($config)
+	{
+		if (Ezoic_Integration::should_use_js_placeholders()) {
+			return true;
+		}
+
+		return !get_option('ezoic_js_integration_enabled', false) && empty($config->enable_adpos_integration);
 	}
 
 	public static function get_current_page_type()
@@ -90,67 +103,9 @@ class Ezoic_AdPos extends Ezoic_Feature
 			return;
 		}
 
-		if (in_array('ezoic_adpos_widget-1', $sidebars[$this->sidebar_id])) {
-			$sidebars[$this->sidebar_id] = array_filter($sidebars[$this->sidebar_id], function ($widget) {
-				return strpos($widget, 'ezoic_adpos_widget-') !== 0;
-			});
-		}
-
-		$widget_counter = 0;
-		$insert_counter = 1;
-		$widget_options = array();
-		$new_widgets = array();
-
-		foreach ($sidebars[$this->sidebar_id] as $widget) {
-			if (\ez_stripos($widget, 'ezoic_') !== 0) {
-				$new_widgets[] = 'ezoic_adpos_widget-' . $insert_counter;
-
-				$widget_options[$insert_counter] = array(
-					'position' => $widget_counter
-				);
-				$insert_counter++;
-
-				$new_widgets[] = $widget;
-				$widget_counter++;
-			}
-		}
-
-		// Handle high-numbered positions (9998, 9999) from AdTester config
 		$config = Ezoic_AdTester_Config::load();
-		$page_type = self::get_current_page_type();
-
-		foreach ($config->placeholder_config as $ph_config) {
-			if (
-				$ph_config->page_type == $page_type &&
-				$ph_config->display != 'disabled' &&
-				$ph_config->display == 'after_widget' &&
-				(int) $ph_config->display_option > $widget_counter
-			) {
-				if (!isset($config->placeholders[$ph_config->placeholder_id])) {
-					continue;
-				}
-
-				$placeholder = $config->placeholders[$ph_config->placeholder_id];
-				if (Ezoic_AdTester_Sidebar_Inserter::should_replace_sidebar_placeholder($placeholder->position_type)) {
-					continue;
-				}
-
-				if (!Ezoic_AdTester_Inserter::should_include_placeholder($config, $placeholder)) {
-					continue;
-				}
-
-				$new_widgets[] = 'ezoic_adpos_widget-' . $insert_counter;
-				$widget_options[$insert_counter] = array(
-					'position' => (int) $ph_config->display_option
-				);
-				$insert_counter++;
-			}
-		}
-
-		$sidebars[$this->sidebar_id] = $new_widgets;
-
-		update_option('widget_ezoic_adpos_widget', $widget_options);
-		update_option('sidebars_widgets', $sidebars);
+		$layout = Ezoic_AdTester_Sidebar_Inserter::build_position_layout($sidebars[$this->sidebar_id], $config);
+		Ezoic_AdTester_Sidebar_Inserter::save_layout($sidebars, $this->sidebar_id, $layout);
 
 		$this->has_run = true;
 	}

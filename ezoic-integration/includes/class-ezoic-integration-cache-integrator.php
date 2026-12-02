@@ -72,10 +72,25 @@ class Ezoic_Integration_Cache_Integrator {
      * cached content before wordpress is loaded. Doing this significantly decreased ttfb.
      */
     public function insert_advanced_cache() {
+        $contents = self::advanced_cache_contents(EZOIC__PLUGIN_SLUG);
+        if (file_put_contents($this->advanced_cache_path, $contents) === false) {
+            return false;
+        };
+
+        return true;
+    }
+
+    /**
+     * The advanced-cache.php body this plugin writes; also its ownership signature.
+     *
+     * @param string $plugin_slug Plugin directory name.
+     * @return string
+     */
+    public static function advanced_cache_contents($plugin_slug) {
         $array_content = array(
         "<?php",
-        $this->gen_file_comment,
-        '$factory_path = WP_CONTENT_DIR . "/plugins/' .  EZOIC__PLUGIN_SLUG . '/includes/class-ezoic-integration-factory.php";',
+        '// Added by the Ezoic Integration.',
+        '$factory_path = WP_CONTENT_DIR . "/plugins/' .  $plugin_slug . '/includes/class-ezoic-integration-factory.php";',
         'if (!is_admin() && file_exists($factory_path)) {',
         '   require_once($factory_path);',
         '   $ezoic_factory = new Ezoic_Namespace\Ezoic_Integration_Factory();',
@@ -87,12 +102,7 @@ class Ezoic_Integration_Cache_Integrator {
         '   }',
         '}',
         );
-        $contents = implode("\n", $array_content);
-        if (file_put_contents($this->advanced_cache_path, $contents) === false) {
-            return false;
-        };
-
-        return true;
+        return implode("\n", $array_content);
     }
 
     /**

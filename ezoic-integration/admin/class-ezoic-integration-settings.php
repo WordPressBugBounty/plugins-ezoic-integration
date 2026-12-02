@@ -174,6 +174,10 @@ class Ezoic_Integration_Admin_Settings
 	 */
 	public function initialize_display_options()
 	{
+		// admin_init also fires for anonymous admin-ajax; the visitor-controlled cloud header must not drive status writes.
+		if (!current_user_can('manage_options')) {
+			return;
+		}
 
 		$options = \get_option('ezoic_integration_status');
 
@@ -190,18 +194,6 @@ class Ezoic_Integration_Admin_Settings
 			}
 		}
 		$options = \get_option('ezoic_integration_status');
-
-		// enable WP integration
-		if (isset($_GET['wp_integration']) && $_GET['wp_integration']) {
-			$nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
-			if (Ezoic_Security_Gate::admin_post($nonce, 'ezoic_enable_wp_integration')) {
-				$integration_options                           = \get_option('ezoic_integration_options');
-				$integration_options['disable_wp_integration'] = 0;
-				\update_option('ezoic_integration_options', $integration_options);
-				// clear to recheck integration
-				$options['check_time'] = '';
-			}
-		}
 
 		// Check/update integration type
 		Ezoic_Integration_Admin::is_cloud_integrated();
@@ -368,17 +360,6 @@ class Ezoic_Integration_Admin_Settings
 			__('Advanced Settings', 'ezoic'),
 			array($this->renderer, 'advanced_options_callback'),
 			'ezoic_integration_settings'
-		);
-
-		add_settings_field(
-			'disable_wp_integration',
-			'Disable WP Integration',
-			array($this->renderer, 'disable_wp_integration_callback'),
-			'ezoic_integration_settings',
-			'advanced_settings_section',
-			array(
-				__('When not on Ezoic Cloud integration, this will disable automatic default WordPress integration.', 'ezoic'),
-			)
 		);
 
 		add_settings_field(

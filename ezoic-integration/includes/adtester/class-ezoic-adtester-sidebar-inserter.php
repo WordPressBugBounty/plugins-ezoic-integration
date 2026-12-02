@@ -5,6 +5,7 @@ namespace Ezoic_Namespace;
 class Ezoic_AdTester_Sidebar_Inserter extends Ezoic_AdTester_Inserter
 {
 	private $has_run = false;
+	private static $suppressed = false;
 
 	public function __construct($config)
 	{
@@ -71,128 +72,147 @@ class Ezoic_AdTester_Sidebar_Inserter extends Ezoic_AdTester_Inserter
 			);
 		}
 
-		$widget_counter = 0;
-		$insert_counter = 1;
-		$adpos_options = array();
-		$new_widgets = array();
-		$existing_position_ids = array();
+		$sidebar_id = $this->config->sidebar_id;
+		$layout = self::build_position_layout($sidebars[$sidebar_id], $this->config);
 
-		// Remove any existing AdPos widgets from sidebar to prevent conflicts
-		$sidebars[$this->config->sidebar_id] = array_filter($sidebars[$this->config->sidebar_id], function ($widget) {
-			return \ez_stripos($widget, 'ezoic_adpos') !== 0;
-		});
-		$sidebars[$this->config->sidebar_id] = array_values($sidebars[$this->config->sidebar_id]); // Re-index array
-
-		// First pass: collect existing position IDs from adpos widgets
-		$existing_adpos_options = get_option('widget_ezoic_adpos_widget', array());
-		foreach ($sidebars[$this->config->sidebar_id] as $widget) {
-			if (\ez_stripos($widget, 'ezoic_adpos') === 0) {
-				$widget_number = str_replace('ezoic_adpos_widget-', '', $widget);
-				if (isset($existing_adpos_options[$widget_number]['position'])) {
-					$widget_position = $existing_adpos_options[$widget_number]['position'];
-					// Look up what position ID this adpos widget would insert
-					if (isset($insertion_rules[$widget_position])) {
-						$existing_position_ids[] = $insertion_rules[$widget_position]->position_id;
-						Ezoic_Integration_Logger::console_debug(
-							"Found existing AdPos widget: position {$widget_position} -> position_id {$insertion_rules[$widget_position]->position_id}",
-							'Sidebar Ads',
-							'info'
-						);
-					}
-				}
-			}
-		}
-
-		foreach ($sidebars[$this->config->sidebar_id] as $widget) {
-			if (\ez_stripos($widget, 'ezoic_adtester') !== 0 && \ez_stripos($widget, 'ezoic_adpos') !== 0) {
-
-				if (isset($insertion_rules[$widget_counter])) {
-					// Check if this position ID already exists in an adpos widget
-					$position_id = $insertion_rules[$widget_counter]->position_id;
-					if (in_array($position_id, $existing_position_ids)) {
-						Ezoic_Integration_Logger::console_debug(
-							"Sidebar placement skipped - already exists in widget",
-							'Sidebar Ads',
-							'info',
-							$position_id
-						);
-						unset($insertion_rules[$widget_counter]);
-					} else {
-						// Create AdPos widget instead of AdTester widget for dynamic functionality
-						$new_widgets[] = 'ezoic_adpos_widget-' . $insert_counter;
-						$adpos_options[$insert_counter] = array(
-							'position' => $widget_counter
-						);
-						$insert_counter++;
-						// Remove this rule so it doesn't get processed again in fallback loop
-						unset($insertion_rules[$widget_counter]);
-					}
-				}
-
-				$new_widgets[] = $widget;
-				$widget_counter++;
-			}
-			// Skip existing ezoic widgets - they will be replaced with new ones
-		}
-
-		foreach ($insertion_rules as $rule_idx => $remaining_rule) {
-			if ($rule_idx < $widget_counter) {
-				// Check if this position ID already exists in an adpos widget
-				if (in_array($remaining_rule->position_id, $existing_position_ids)) {
-					Ezoic_Integration_Logger::console_debug(
-						"Sidebar placement skipped in fallback - already exists in widget",
-						'Sidebar Ads',
-						'info',
-						$remaining_rule->position_id
-					);
-					continue;
-				}
-
-				// Insert at the requested position - this should have been handled in the main loop
-				// This is a fallback for rules that weren't processed there
-				$new_widgets[] = 'ezoic_adpos_widget-' . $insert_counter;
-				$adpos_options[$insert_counter] = array(
-					'position' => $rule_idx
+		foreach ($insertion_rules as $rule_idx => $rule) {
+			if ($rule_idx >= $layout['widget_count'] && !self::renders_after_last_widget($rule->position_type)) {
+				Ezoic_Integration_Logger::console_debug(
+					"Sidebar placement skipped - wanted position {$rule_idx} but only {$layout['widget_count']} widgets exist. Position type {$rule->position_type} not allowed at end.",
+					'Sidebar Ads',
+					'warn',
+					$rule->position_id
 				);
-				$insert_counter++;
-			} else {
-				// Position is beyond available widgets - only insert at end for specific position types
-				if ($remaining_rule->position_type === 'sidebar_bottom' || strpos($remaining_rule->position_type, 'sidebar_floating') !== false) {
-					// Check if this position ID already exists in an adpos widget
-					if (in_array($remaining_rule->position_id, $existing_position_ids)) {
-						Ezoic_Integration_Logger::console_debug(
-							"Sidebar placement skipped at end - already exists in widget",
-							'Sidebar Ads',
-							'info',
-							$remaining_rule->position_id
-						);
-						continue;
-					}
-
-					$new_widgets[] = 'ezoic_adpos_widget-' . $insert_counter;
-					$adpos_options[$insert_counter] = array(
-						'position' => $rule_idx
-					);
-					$insert_counter++;
-				} else {
-					Ezoic_Integration_Logger::console_debug(
-						"Sidebar placement skipped - wanted position {$rule_idx} but only {$widget_counter} widgets exist. Position type {$remaining_rule->position_type} not allowed at end.",
-						'Sidebar Ads',
-						'warn',
-						$remaining_rule->position_id
-					);
-				}
 			}
 		}
 
-
-		// Replace existing widgets with new widgets
-		$sidebars[$this->config->sidebar_id] = $new_widgets;
-
-		update_option('widget_ezoic_adpos_widget', $adpos_options);
-		update_option('sidebars_widgets', $sidebars);
+		self::save_layout($sidebars, $sidebar_id, $layout);
 
 		$this->has_run = true;
+	}
+
+	/**
+	 * Stored sidebar layout shared by Ezoic_AdPos (widgets_init) and this inserter (wp).
+	 *
+	 * It must not depend on the request: both writers produce it, and a per-page layout
+	 * rewrites sidebars_widgets on every view, which page-cache plugins treat as a purge.
+	 * A marker precedes every real widget and each marker resolves the current page's rule
+	 * for its slot when rendered. Instance numbers must exist when WordPress registers
+	 * widgets (widgets_init:100), so every slot any page type may use is in the layout.
+	 *
+	 * @param array $widgets Widget ids of the configured sidebar.
+	 * @param Ezoic_AdTester_Config $config AdTester configuration.
+	 * @return array widgets (new sidebar list), options (widget_ezoic_adpos_widget), widget_count.
+	 */
+	public static function build_position_layout($widgets, $config)
+	{
+		$new_widgets = array();
+		$options = array();
+		$number = 1;
+		$widget_count = 0;
+
+		foreach ($widgets as $widget) {
+			if (\ez_stripos($widget, 'ezoic_') === 0) {
+				continue;
+			}
+
+			$new_widgets[] = 'ezoic_adpos_widget-' . $number;
+			$options[$number] = array('position' => $widget_count);
+			$number++;
+
+			$new_widgets[] = $widget;
+			$widget_count++;
+		}
+
+		foreach (self::get_after_last_positions($config, $widget_count) as $position) {
+			$new_widgets[] = 'ezoic_adpos_widget-' . $number;
+			$options[$number] = array('position' => $position, 'after_last' => true);
+			$number++;
+		}
+
+		return array(
+			'widgets' => $new_widgets,
+			'options' => $options,
+			'widget_count' => $widget_count,
+		);
+	}
+
+	/**
+	 * Write a layout from build_position_layout(), skipping options that already hold it.
+	 */
+	public static function save_layout($sidebars, $sidebar_id, $layout)
+	{
+		$sidebars[$sidebar_id] = $layout['widgets'];
+
+		if (get_option('widget_ezoic_adpos_widget') !== $layout['options']) {
+			update_option('widget_ezoic_adpos_widget', $layout['options']);
+		}
+		if (get_option('sidebars_widgets') !== $sidebars) {
+			update_option('sidebars_widgets', $sidebars);
+		}
+	}
+
+	/**
+	 * Whether a rule slotted at or past the last widget is shown at the end of the sidebar.
+	 */
+	public static function renders_after_last_widget($position_type)
+	{
+		return $position_type === 'sidebar_bottom' || strpos((string) $position_type, 'sidebar_floating') !== false;
+	}
+
+	/**
+	 * Mark this request as one where AdTester skips insertion (excluded URL, ads disabled, ...).
+	 * The stored layout outlives the request, so its markers must not render on such pages.
+	 */
+	public static function suppress_for_request()
+	{
+		self::$suppressed = true;
+	}
+
+	public static function is_suppressed()
+	{
+		return self::$suppressed;
+	}
+
+	/**
+	 * Sidebar slots at or past $widget_count that any page type's eligible rule uses.
+	 */
+	private static function get_after_last_positions($config, $widget_count)
+	{
+		$positions = array();
+		if (empty($config->placeholder_config) || !is_array($config->placeholder_config)) {
+			return $positions;
+		}
+
+		foreach ($config->placeholder_config as $ph_config) {
+			if ($ph_config->display != 'after_widget') {
+				continue;
+			}
+
+			$position = (int) $ph_config->display_option;
+			if ($position < $widget_count || isset($positions[$position])) {
+				continue;
+			}
+
+			if (!isset($config->placeholders[$ph_config->placeholder_id])) {
+				continue;
+			}
+
+			$placeholder = $config->placeholders[$ph_config->placeholder_id];
+			if (self::should_replace_sidebar_placeholder($placeholder->position_type)) {
+				continue;
+			}
+
+			if (!Ezoic_AdTester_Inserter::should_include_placeholder($config, $placeholder)) {
+				continue;
+			}
+
+			$positions[$position] = $position;
+		}
+
+		\ksort($positions, SORT_NUMERIC);
+
+		return array_values($positions);
 	}
 
 	/**

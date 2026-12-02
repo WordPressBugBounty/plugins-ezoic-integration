@@ -8,9 +8,9 @@ class Ezoic_AdTester_Placeholder
 	const RESERVE_PLACEHOLDER_SPACE_OPTION = 'js_reserve_placeholder_space';
 	const RESERVE_ALL_PLACEHOLDER_SPACE_OPTION = 'js_reserve_all_placeholder_space';
 	const RESERVE_PLACEHOLDER_SPACE_QUERY_PARAM = 'ez_reserve_placeholders';
-	const EMBED_CODE_TEMPLATE = '<!-- Ezoic - %s - %s -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter-version="%d"></div><!-- End Ezoic - %s - %s -->';
-	const JS_EMBED_CODE_TEMPLATE = '<!-- Ezoic - %s - %s -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter-version="%d" data-placement-location="%s"></div><script data-ezoic="1"%s>ezstandalone.cmd.push(function () { ezstandalone.showAds(%d); });</script><!-- End Ezoic - %s - %s -->';
-	const JS_EMBED_CODE_TEMPLATE_NO_ADS = '<!-- Ezoic - %s - %s (Ads Disabled) -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter-version="%d"></div><!-- End Ezoic - %s - %s -->';
+	const EMBED_CODE_TEMPLATE = '<!-- Ezoic - %s - %s -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter="wp-plugin" data-inserter-version="%d"></div><!-- End Ezoic - %s - %s -->';
+	const JS_EMBED_CODE_TEMPLATE = '<!-- Ezoic - %s - %s -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter="wp-plugin" data-inserter-version="%d" data-placement-location="%s"></div><script data-ezoic="1"%s>ezstandalone.cmd.push(function () { ezstandalone.showAds(%d); });</script><!-- End Ezoic - %s - %s -->';
+	const JS_EMBED_CODE_TEMPLATE_NO_ADS = '<!-- Ezoic - %s - %s (Ads Disabled) -->%s<div id="ezoic-pub-ad-placeholder-%d"%s data-inserter="wp-plugin" data-inserter-version="%d"></div><!-- End Ezoic - %s - %s -->';
 
 	// Track if any JS placeholders have been inserted
 	private static $js_placeholders_inserted = false;

@@ -114,6 +114,11 @@ No, the plugin is designed to be lightweight and won't impact your site's perfor
 Yes, you have full control over ad categories and can block specific ads. The plugin also provides user targeting, URL exclusions, and content filters for precise ad placement control.
 
 == Changelog ==
+= 2.26.0 =
+* Sites using the WordPress integration now move to JavaScript integration automatically on update
+* Security fixes
+* Bug fixes and stability improvements
+
 = 2.25.13 =
 * Security fixes
 * Ad placement enhancements
@@ -181,6 +186,3 @@ Yes, you have full control over ad categories and can block specific ads. The pl
 
 = 2.22.10 =
 * Add more flexible ad space reservation controls for custom ad layouts
-
-= 2.22.9 =
-* Add an optional Ad Placements setting to reserve space for top-of-page ads and improve CLS

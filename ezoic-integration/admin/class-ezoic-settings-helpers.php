@@ -67,7 +67,7 @@ class Ezoic_Settings_Helpers {
 				$atm_detection_result = Ezoic_AdsTxtManager::ezoic_detect_adstxtmanager_id();
 			} elseif ( ! Ezoic_AdsTxtManager::ezoic_adstxtmanager_auto_detect() && $is_recheck && $atm_id > 0 ) {
 				// For manual ATM ID entries, refresh status during recheck to ensure accuracy
-				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect( $atm_id );
 				update_option( 'ezoic_adstxtmanager_status', $redirect_result );
 				// Refresh cached status after updating
 				$atm_status = $redirect_result;

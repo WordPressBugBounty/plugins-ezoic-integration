@@ -704,6 +704,7 @@ class Ezoic_AdTester extends Ezoic_Feature {
 	 */
 	public function set_sidebar_placeholder() {
 		if ( $this->should_skip_insertion() ) {
+			Ezoic_AdTester_Sidebar_Inserter::suppress_for_request();
 			return;
 		}
 

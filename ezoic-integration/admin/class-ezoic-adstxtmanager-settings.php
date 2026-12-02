@@ -115,7 +115,7 @@ class Ezoic_AdsTxtManager_Settings
 			// For manual setups, verify redirect status on settings page load
 			$atm_id = Ezoic_AdsTxtManager::ezoic_adstxtmanager_id(true);
 			if (!empty($atm_id) && $atm_id > 0) {
-				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect($atm_id);
 				update_option('ezoic_adstxtmanager_status', $redirect_result);
 			}
 		}
@@ -191,7 +191,10 @@ class Ezoic_AdsTxtManager_Settings
 
 		// Refresh ads.txt status when settings are saved
 		if ($new_input > 0) {
-			$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+			// A new ID is written by the update_option_ezoic_adstxtmanager_id hook after this returns;
+			// only a resave of the stored ID must repair a redirect still pointing at an older one.
+			$expected_atm_id = $new_input === Ezoic_AdsTxtManager::ezoic_adstxtmanager_id(true) ? $new_input : 0;
+			$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect($expected_atm_id);
 
 			// If redirect is failing, attempt to run setup to fix it - but only if it's not an invalid ATM ID error
 			if (!$redirect_result['status'] && (!isset($redirect_result['error']) || $redirect_result['error'] !== 'invalid_atm_id')) {
@@ -203,7 +206,7 @@ class Ezoic_AdsTxtManager_Settings
 				$setup_result = get_option('ezoic_adstxtmanager_status');
 
 				// Always recheck redirect status after setup attempt
-				$recheck_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+				$recheck_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect($expected_atm_id);
 
 				// If recheck shows 'redirect_failed' and setup had detailed error messages, preserve the setup errors
 				if (
@@ -231,7 +234,7 @@ class Ezoic_AdsTxtManager_Settings
 
 		// Refresh status on any auto-detect setting change with valid ATM ID
 		if ($atm_id > 0) {
-			$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+			$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect($atm_id);
 			// Update cached status with full result array
 			update_option('ezoic_adstxtmanager_status', $redirect_result);
 		}

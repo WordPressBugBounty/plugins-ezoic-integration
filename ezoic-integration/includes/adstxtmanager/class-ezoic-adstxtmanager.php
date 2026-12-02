@@ -34,9 +34,25 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 		// Only show notices on ads.txt settings page
 		$loader->add_action('admin_init', $this, 'register_adstxt_notices');
 
+		$loader->add_action('update_option_ezoic_adstxtmanager_id', $this, 'ezoic_adstxtmanager_id_updated', 10, 2);
+	}
+
+	/**
+	 * Rewrites the ads.txt redirect when the stored Ads.txt Manager ID changes.
+	 * Core fires this hook when an int is written over the same ID stored as a string,
+	 * so the values are compared as integers.
+	 *
+	 * @param mixed $old_value
+	 * @param mixed $value
+	 */
+	public function ezoic_adstxtmanager_id_updated($old_value, $value)
+	{
+		if ((int) $old_value === (int) $value) {
+			return;
+		}
+
 		$solutionFactory = new Ezoic_AdsTxtManager_Solution_Factory();
-		$adsTxtSolution = $solutionFactory->GetBestSolution();
-		$loader->add_action('update_option_adstxtmanager_id', $adsTxtSolution, 'SetupSolution');
+		$solutionFactory->GetBestSolution()->SetupSolution();
 	}
 
 	public function register_adstxt_notices()
@@ -111,9 +127,11 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 	}
 
 	/**
+	 * @param int $expected_atm_id When above 0, a redirect to a different Ads.txt Manager ID
+	 *                             fails with error stale_atm_id.
 	 * @return array
 	 */
-	public static function ezoic_verify_adstxt_redirect()
+	public static function ezoic_verify_adstxt_redirect($expected_atm_id = 0)
 	{
 		$cache_buster = '?v=' . time() . '&r=' . wp_rand(1000, 9999);
 		// Add adstxt_orig=1 for cloud integrated sites to bypass Ezoic and check original redirect
@@ -140,6 +158,15 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 
 				$atm_url = self::adstxtmanager_redirect_url($redirect_location);
 				if ($atm_url !== null) {
+					$redirect_atm_id = self::adstxtmanager_redirect_id($atm_url);
+					if ($expected_atm_id > 0 && $redirect_atm_id !== null && $redirect_atm_id !== (int) $expected_atm_id) {
+						return array(
+							'status' => false,
+							'error' => 'stale_atm_id',
+							'message' => 'Your ads.txt redirects to Ads.txt Manager ID ' . $redirect_atm_id . ' instead of your current ID ' . (int) $expected_atm_id . '. Save your settings to update the redirect, or update the ads.txt redirect in your server configuration.'
+						);
+					}
+
 					$final_response = wp_remote_get($atm_url, array(
 						'timeout' => 5,
 						'redirection' => 0,
@@ -210,6 +237,22 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 		$query = isset($parts['query']) && $parts['query'] !== '' ? '?' . $parts['query'] : '';
 
 		return 'https://srv.adstxtmanager.com' . $path . $query;
+	}
+
+	/**
+	 * Returns the Ads.txt Manager ID in the first path segment of an srv.adstxtmanager.com
+	 * URL, or null when the path does not start with one.
+	 *
+	 * @param string $atm_url
+	 * @return int|null
+	 */
+	private static function adstxtmanager_redirect_id($atm_url)
+	{
+		$path = wp_parse_url($atm_url, PHP_URL_PATH);
+		if (is_string($path) && preg_match('#^/([0-9]+)(?:/|$)#', $path, $matches)) {
+			return (int) $matches[1];
+		}
+		return null;
 	}
 
 	function ezoic_adstxtmanager_display_notice()
@@ -304,6 +347,12 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 						</ul>
 					</div>
 				<?php
+				} elseif (isset($adstxtmanager_status['error']) && $adstxtmanager_status['error'] === 'stale_atm_id') {
+				?>
+					<div class="notice notice-error">
+						<p><strong>Ads.txt Redirect Out Of Date:</strong> <?php echo esc_html(isset($adstxtmanager_status['message']) ? $adstxtmanager_status['message'] : 'Your ads.txt redirects to a different Ads.txt Manager ID.'); ?></p>
+					</div>
+				<?php
 				} elseif (isset($adstxtmanager_status['error']) && $adstxtmanager_status['error'] === 'atm_unreachable') {
 				?>
 					<div class="notice notice-error">
@@ -345,7 +394,7 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 				$adstxtmanager_id = self::ezoic_adstxtmanager_id(true);
 
 				if (!empty($adstxtmanager_id) && $adstxtmanager_id > 0) {
-					$redirect_result = self::ezoic_verify_adstxt_redirect();
+					$redirect_result = self::ezoic_verify_adstxt_redirect($adstxtmanager_id);
 					$adstxtmanager_status = $redirect_result;
 				} else {
 					$adstxtmanager_status = array('status' => false, 'error' => 'no_atm_id', 'message' => 'Please enter your ATM ID or enable auto-detection to set up ads.txt management.');
@@ -361,7 +410,7 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 					$adstxtmanager_id = self::ezoic_adstxtmanager_id(true);
 
 					if (!empty($adstxtmanager_id) && $adstxtmanager_id > 0) {
-						$redirect_result = self::ezoic_verify_adstxt_redirect();
+						$redirect_result = self::ezoic_verify_adstxt_redirect($adstxtmanager_id);
 						$adstxtmanager_status = $redirect_result;
 					} else {
 						$adstxtmanager_status = array('status' => false, 'error' => 'no_atm_id', 'message' => 'Please enter your ATM ID or enable auto-detection to set up ads.txt management.');
@@ -415,13 +464,14 @@ class Ezoic_AdsTxtManager extends Ezoic_Feature
 						update_option('ezoic_adstxtmanager_id', $new_atm_id);
 
 						if ($new_atm_id > 0 && self::ezoic_adstxtmanager_auto_detect()) {
-							$redirect_result = self::ezoic_verify_adstxt_redirect();
+							// A redirect to a previous account still answers 200, so it must also match the new ID.
+							$redirect_result = self::ezoic_verify_adstxt_redirect($new_atm_id);
 							if (!$redirect_result['status']) {
 								$solutionFactory = new Ezoic_AdsTxtManager_Solution_Factory();
 								$adsTxtSolution = $solutionFactory->GetBestSolution();
 								$adsTxtSolution->SetupSolution();
 
-								$redirect_result = self::ezoic_verify_adstxt_redirect();
+								$redirect_result = self::ezoic_verify_adstxt_redirect($new_atm_id);
 								if (!$redirect_result['status']) {
 									$error_message = isset($redirect_result['message']) && !empty($redirect_result['message'])
 										? $redirect_result['message']

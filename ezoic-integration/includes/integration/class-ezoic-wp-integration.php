@@ -2,6 +2,8 @@
 
 namespace Ezoic_Namespace;
 
+require_once dirname(__DIR__) . '/class-ezoic-integration-wp-to-js-migration.php';
+
 class Ezoic_Wp_Integration extends Ezoic_Feature
 {
 	public function __construct()
@@ -63,6 +65,10 @@ class Ezoic_Wp_Integration extends Ezoic_Feature
 
 		// Safety check - ensure WordPress functions are available
 		if (!function_exists('get_option') || !function_exists('wp_cache_get')) {
+			return false;
+		}
+
+		if (Ezoic_Integration_WP_To_JS_Migration::is_migrated()) {
 			return false;
 		}
 

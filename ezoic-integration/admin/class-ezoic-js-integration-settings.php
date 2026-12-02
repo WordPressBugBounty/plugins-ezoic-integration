@@ -620,26 +620,6 @@ class Ezoic_JS_Integration_Settings
 	 */
 	public function render_js_integration_tab()
 	{
-		// Check if WordPress integration is active and show recommendation
-		$wp_integration_active = !get_option('ezoic_js_integration_enabled', false) &&
-			Ezoic_Integration_Admin::is_wordpress_integrated();
-
-		// Show recommendation message if WordPress integration is active
-		if ($wp_integration_active && !get_option('ezoic_js_integration_enabled', false)) {
-			echo '<div class="notice notice-info" style="margin: 20px 0; padding: 12px; background-color: #e7f3ff; border-left: 4px solid #0073aa;">';
-			echo '<h4 style="margin-top: 0; color: #0073aa;"><span class="dashicons dashicons-info" style="vertical-align: middle; margin-right: 5px;"></span>' . __('Recommendation: Switch to JavaScript Integration', 'ezoic') . '</h4>';
-			echo '<p>' . __('Your site is currently using WordPress Integration. We recommend switching to JavaScript Integration for better performance and more advanced features.', 'ezoic') . '</p>';
-			echo '<p><strong>' . __('Benefits of Ezoic JavaScript Integration:', 'ezoic') . '</strong></p>';
-			echo '<ul style="margin-left: 20px; list-style: disc;">';
-			echo '<li>' . __('Quick, simple setup', 'ezoic') . '</li>';
-			echo '<li>' . __('No changes to DNS required', 'ezoic') . '</li>';
-			echo '<li>' . __('Complete control &amp; customization', 'ezoic') . '</li>';
-			echo '<li>' . __('Lightweight scripts', 'ezoic') . '</li>';
-			echo '<li>' . __('&#8230; and more!', 'ezoic') . '</li>';
-			echo '</ul>';
-			echo '</div>';
-		}
-
 		// Always check if site is cloud integrated and show warning
 		if (Ezoic_Integration_Admin::is_cloud_integrated()) {
 			Ezoic_Integration_Renderer::display_cloud_integration_warning();

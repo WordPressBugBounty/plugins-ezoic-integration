@@ -107,6 +107,12 @@ namespace Ezoic_Namespace {
 			$this->plugin_name = EZOIC__PLUGIN_SLUG;
 
 			$this->load_dependencies();
+			Ezoic_Integration_WP_To_JS_Migration::maybe_run();
+			$this->loader->add_action(
+				Ezoic_Integration_WP_To_JS_Migration::PLACEHOLDER_EVENT,
+				new Ezoic_Integration_WP_To_JS_Migration(),
+				'initialize_placeholders'
+			);
 			$this->load_features();
 			$this->set_locale();
 			$this->define_rest_endpoints();
@@ -186,6 +192,7 @@ namespace Ezoic_Namespace {
 
 			require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-ezoic-integration-compatibility-check.php';
 
+			require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-ezoic-integration-wp-to-js-migration.php';
 
 			$this->loader   = new Ezoic_Integration_Loader();
 			$this->features = new Ezoic_Integration_Features($this->loader);

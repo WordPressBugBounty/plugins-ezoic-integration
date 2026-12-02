@@ -352,23 +352,43 @@ class Ezoic_Integration_Admin
 						set_transient('ezoic_clear_caches', true);
 					}
 				} elseif ($hook_extra['action'] === 'update') {
-					// Handling plugin update
-					// Check if EZOIC plugin is in the updated plugins list
+					// Bulk updates pass 'plugins'; single and automatic updates pass 'plugin'.
+					$updated = array();
 					if (isset($hook_extra['plugins']) && is_array($hook_extra['plugins'])) {
-						foreach ($hook_extra['plugins'] as $plugin) {
-							if ($plugin === EZOIC__PLUGIN_FILE) {
-								set_transient('ezoic_clear_caches', true);
-								break;
-							}
-						}
+						$updated = $hook_extra['plugins'];
+					}
+					if (isset($hook_extra['plugin']) && is_string($hook_extra['plugin'])) {
+						$updated[] = $hook_extra['plugin'];
+					}
+					if (in_array(EZOIC__PLUGIN_FILE, $updated, true)) {
+						set_transient('ezoic_clear_caches', true);
 					}
 				}
 			}
 		}
 	}
 
+	/**
+	 * Queues the cache flush once per plugin version change. upgrader_process_complete
+	 * runs the previous version's code, and uploads over FTP skip it entirely.
+	 */
+	public static function queue_cache_clear_on_version_change()
+	{
+		if (! defined('EZOIC_INTEGRATION_VERSION')) {
+			return;
+		}
+
+		if (get_option('ezoic_cache_cleared_version') === EZOIC_INTEGRATION_VERSION) {
+			return;
+		}
+
+		update_option('ezoic_cache_cleared_version', EZOIC_INTEGRATION_VERSION);
+		set_transient('ezoic_clear_caches', true);
+	}
+
 	public function clear_plugin_caches()
 	{
+		self::queue_cache_clear_on_version_change();
 
 		if (get_transient('ezoic_config_regenerate')) {
 			delete_transient('ezoic_config_regenerate');

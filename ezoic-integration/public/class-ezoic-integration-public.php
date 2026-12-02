@@ -17,6 +17,7 @@ namespace Ezoic_Namespace;
  */
 
 require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-ezoic-integration-factory.php';
+require_once plugin_dir_path(dirname(__FILE__)) . 'includes/class-ezoic-integration-wp-to-js-migration.php';
 
 class Ezoic_Integration_Public
 {
@@ -124,6 +125,17 @@ class Ezoic_Integration_Public
 
 		$js_options = get_option('ezoic_js_integration_options');
 		$is_preview_mode = $this->is_js_preview_mode();
+		$is_migrated = Ezoic_Integration_WP_To_JS_Migration::is_migrated();
+
+		// Cloud already integrates these pages; a second ad stack would double-serve.
+		// The header alone is visitor-controlled, so a stored cloud check must agree.
+		if (
+			$is_migrated && !$is_preview_mode
+			&& Ezoic_Integration_WP_To_JS_Migration::is_cloud_request()
+			&& Ezoic_Integration_WP_To_JS_Migration::is_cloud_install()
+		) {
+			return;
+		}
 
 		// Use default options if in preview mode
 		if ($is_preview_mode) {
@@ -142,6 +154,11 @@ class Ezoic_Integration_Public
 		// later <head> tags are parsed; missing that detection makes it wait on a publisher
 		// CMP and then inject a duplicate Gatekeeper pair. All three tags are async, so
 		// emitting the privacy pair first does not block the parser ahead of sa.min.js.
+		// The migrated-install marker is inline and must exist before sa.min.js runs.
+		if ($is_migrated) {
+			$this->loader->add_action('wp_head', $this, 'inject_wp_migrated_marker', 0);
+		}
+
 		if ((isset($js_options['js_enable_privacy_scripts']) && $js_options['js_enable_privacy_scripts']) || $is_preview_mode) {
 			$this->loader->add_action('wp_head', $this, 'inject_privacy_scripts', 0);
 		}
@@ -229,6 +246,19 @@ class Ezoic_Integration_Public
 	}
 
 	/**
+	 * Mark pages of installs moved off the WordPress proxy so sa.min.js applies
+	 * the same consent handling the proxy pages had.
+	 */
+	public function inject_wp_migrated_marker()
+	{
+		if ($this->is_admin_context()) {
+			return;
+		}
+
+		echo '<script data-ezoic="1"' . $this->get_cache_plugin_script_attrs() . '>window.__ez=window.__ez||{};__ez.wpMigrated=1;</script>' . "\n";
+	}
+
+	/**
 	 * Inject Ezoic analytics script unconditionally when JS integration is enabled
 	 */
 	public function inject_ezoic_analytics_script()
@@ -254,6 +284,12 @@ class Ezoic_Integration_Public
 	{
 		// Do not inject scripts in admin contexts
 		if ($this->is_admin_context()) {
+			return;
+		}
+
+		// sa.min.js treats either Gatekeeper tag as Gatekeeper-managed consent, which
+		// would override the publisher's own CMP. Proxy pages carried neither in the EU.
+		if (Ezoic_Integration_WP_To_JS_Migration::is_migrated() && Ezoic_Integration_Privacy_Config::uses_third_party_cmp()) {
 			return;
 		}
 

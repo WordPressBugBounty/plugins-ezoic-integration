@@ -37,6 +37,15 @@ class Ezoic_Integration_Privacy_Config {
 		return self::matches_disabled_ccpa_gpp_page($config);
 	}
 
+	/**
+	 * Returns true when Publisher Dashboard reports the domain runs its own CMP.
+	 */
+	public static function uses_third_party_cmp() {
+		$config = self::get_config();
+
+		return is_array($config) && !empty($config['thirdPartyCMPEnabled']);
+	}
+
 	private static function get_config() {
 		$domain = Ezoic_Integration_Request_Utils::get_domain();
 		if ($domain == '') {

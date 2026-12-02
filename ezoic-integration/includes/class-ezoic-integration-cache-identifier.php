@@ -1,6 +1,8 @@
 <?php
 namespace Ezoic_Namespace;
 
+require_once __DIR__ . '/class-ezoic-integration-wp-to-js-migration.php';
+
 class Ezoic_Cache_Identity {
 	const WP_SUPER_CACHE = 0;
 	const W3_TOTAL_CACHE = 1;
@@ -221,6 +223,11 @@ class Ezoic_Integration_Cache_Identifier {
 
 	public function generate_htaccess_file() {
 
+		// The rewrite only serves the WordPress proxy.
+		if ( ! Ezoic_Integration_WP_To_JS_Migration::is_wp_proxy_enabled() ) {
+			return;
+		}
+
 		if ( empty( $this->determine_cache_absolute_path() ) ) {
 			// no caching plugin detected, don't modify htaccess
 			return;
@@ -320,6 +327,11 @@ class Ezoic_Integration_Cache_Identifier {
 	}
 
 	public function modify_advanced_cache() {
+		// The handler block only serves the WordPress proxy.
+		if ( ! Ezoic_Integration_WP_To_JS_Migration::is_wp_proxy_enabled() ) {
+			return;
+		}
+
 		// get advanced cache file
 		$advanced_path = "";
 		if ( $this->cache_identity == Ezoic_Cache_Identity::W3_TOTAL_CACHE ) {
@@ -392,9 +404,23 @@ class Ezoic_Integration_Cache_Identifier {
 			return;
 		}
 
-		$content = file_get_contents($file_path);
-		$line_content = preg_split("/\r\n|\n|\r/", $content);
-		//Find all text between #EZOIC_INTEGRATION_MODIFICATION
+		$modified_content = self::strip_php_cache_handler_block( file_get_contents( $file_path ) );
+		if ( $modified_content === null ) {
+			return;
+		}
+
+		file_put_contents($file_path, $modified_content);
+	}
+
+	/**
+	 * Content without the Ezoic PHP cache handler block, or null when the
+	 * block is absent (line 0 is the opening tag, never the block).
+	 *
+	 * @param string $content advanced-cache.php content.
+	 * @return string|null
+	 */
+	public static function strip_php_cache_handler_block( $content ) {
+		$line_content = preg_split("/\r\n|\n|\r/", (string) $content);
 		$begin_ezoic_content = 0;
 		$end_ezoic_content = 0;
 		foreach( $line_content as $key => $value ) {
@@ -405,18 +431,15 @@ class Ezoic_Integration_Cache_Identifier {
 			}
 		}
 
-		if($begin_ezoic_content == 0 ) {
-			//No modification need 0th line should be php declaration
-			return;
+		if( $begin_ezoic_content == 0 ) {
+			return null;
 		}
 
 		for( $i = $begin_ezoic_content; $i <= $end_ezoic_content; $i++ ) {
 			unset($line_content[$i]);
 		}
 
-		$modified_content = implode("\n", $line_content);
-		//Dump out to advanced cache file
-		file_put_contents($file_path, $modified_content);
+		return implode("\n", $line_content);
 	}
 
 	public function generate_config() {

@@ -404,42 +404,6 @@ class Ezoic_Integration_Renderer {
 	}
 
 	/**
-	 * Callback for disable WP integration setting
-	 *
-	 * @param array $args Callback arguments
-	 */
-	public function disable_wp_integration_callback( $args ) {
-		$options = \get_option( 'ezoic_integration_options' );
-
-		// disable by default
-		if ( ! isset( $options['disable_wp_integration'] ) ) {
-			$options['disable_wp_integration'] = 0;
-			\update_option( 'ezoic_integration_options', $options );
-		}
-
-		$cache_identifier = new Ezoic_Integration_Cache_Identifier();
-		if ( $options['disable_wp_integration'] == 1 ) {
-			// modify htaccess files
-			$cache_identifier->remove_htaccess_file();
-			// modify php files
-			$cache_identifier->restore_advanced_cache();
-		} else {
-			// modify htaccess files
-			$cache_identifier->generate_htaccess_file();
-			// modify php files
-			$cache_identifier->modify_advanced_cache();
-		}
-
-		$html  = '<select id="disable_wp_integration" name="ezoic_integration_options[disable_wp_integration]">';
-		$html .= '<option value="0" ' . selected( $options['disable_wp_integration'], 0, false ) . '>' . __( 'No', 'ezoic' ) . '</option>';
-		$html .= '<option value="1" ' . selected( $options['disable_wp_integration'], 1, false ) . '>' . __( 'Yes', 'ezoic' ) . '</option>';
-		$html .= '</select>';
-		$html .= '<td><p>' . $args[0] . '</p></td>';
-
-		echo $html;
-	}
-
-	/**
 	 * Callback for plugin compatibility warnings
 	 *
 	 * @param array $args Callback arguments containing plugin arrays
@@ -512,16 +476,6 @@ class Ezoic_Integration_Renderer {
 	 * @param array $options Integration status options
 	 */
 	public function display_notice( $options ) {
-
-		// enable WP integration
-		if ( isset( $_GET['wp_integration'] ) && $_GET['wp_integration'] ) {
-			$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
-			if ( Ezoic_Security_Gate::admin_post( $nonce, 'ezoic_enable_wp_integration' ) ) {
-				$integration_options                           = \get_option( 'ezoic_integration_options' );
-				$integration_options['disable_wp_integration'] = 0;
-				\update_option( 'ezoic_integration_options', $integration_options );
-			}
-		}
 
 		$time_check = time() - 21600; // 6 hours
 		if ( ! isset( $options['is_integrated'] ) || $options['check_time'] <= $time_check || ( isset( $_GET['recheck'] ) && $_GET['recheck'] ) ) {

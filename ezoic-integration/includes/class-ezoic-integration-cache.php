@@ -62,6 +62,11 @@ class Ezoic_Integration_Cache implements iEzoic_Integration_Cache {
 	 * active template.
 	 */
 	public function is_cached( $active_template ) {
+		// Migration removes EZOIC_CACHE from wp-config; never serve proxied pages without it.
+		if ( ! defined( 'EZOIC_CACHE' ) || ! EZOIC_CACHE ) {
+			return false;
+		}
+
 		$available_templates = $this->get_available_templates();
 		if (in_array($active_template, $available_templates)) {
 			return true;

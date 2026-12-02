@@ -2,6 +2,8 @@
 
 namespace Ezoic_Namespace;
 
+require_once dirname(__DIR__) . '/includes/class-ezoic-integration-wp-to-js-migration.php';
+
 /**
  * Form handling and POST request processing for Ezoic Integration plugin
  *
@@ -136,7 +138,7 @@ class Ezoic_Integration_Form_Handler
 				$adsTxtSolution->SetupSolution();
 
 				// Verify and update status after setup
-				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+				$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect($atm_id);
 				update_option('ezoic_adstxtmanager_status', $redirect_result);
 			}
 
@@ -299,26 +301,23 @@ class Ezoic_Integration_Form_Handler
 	/**
 	 * Sanitize advanced options
 	 *
-	 * @param array $settings Settings to sanitize
+	 * @param mixed $settings Settings to sanitize
 	 * @return array Sanitized settings
 	 */
 	public function sanitize_advanced_options($settings)
 	{
-		$old_options = get_option('ezoic_integration_options');
+		if (!is_array($settings)) {
+			$settings = array();
+		}
 
-		if ($settings['disable_wp_integration'] != $old_options['disable_wp_integration']) {
-			// recheck for integration change
-			$options = \get_option('ezoic_integration_status');
-			$options['check_time'] = '';
-			update_option('ezoic_integration_status', $options);
-
-			// If disable_wp_integration is changed to "No" (0), disable JS Integration
-			if ($settings['disable_wp_integration'] == 0 && $old_options['disable_wp_integration'] == 1) {
-				// Disable JavaScript integration when WP integration is enabled
-				update_option('ezoic_js_integration_enabled', false);
-				
-				// Clear duplicate script detection cache when JS integration is disabled
-				delete_transient('ezoic_duplicate_scripts_check');
+		// The WordPress proxy is retired: no save may turn it on. Before the migration
+		// has completed, keep the stored value so a failed migration still retries
+		// instead of the save switching the proxy off with JS never enabled.
+		$settings['disable_wp_integration'] = 1;
+		if (!Ezoic_Integration_WP_To_JS_Migration::is_migrated()) {
+			$stored = \get_option('ezoic_integration_options');
+			if (is_array($stored) && array_key_exists('disable_wp_integration', $stored)) {
+				$settings['disable_wp_integration'] = $stored['disable_wp_integration'];
 			}
 		}
 

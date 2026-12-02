@@ -16,7 +16,7 @@ class Ezoic_AdstxtManager_Htaccess_Modifier implements iAdsTxtManager_Solution
 		$fileModifier = new Ezoic_AdsTxtManager_File_Modifier();
 		$fileModifier->SetupSolution();
 
-		$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect();
+		$redirect_result = Ezoic_AdsTxtManager::ezoic_verify_adstxt_redirect(Ezoic_AdsTxtManager::ezoic_adstxtmanager_id(true));
 		update_option('ezoic_adstxtmanager_status', $redirect_result);
 	}
 
